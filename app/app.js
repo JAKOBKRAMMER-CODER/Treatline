@@ -2381,115 +2381,396 @@ function wireSocial() {
 }
 
 
-// ---------- v12: Musik und Video (private Bibliothek, Abspielen über kurzlebige Links) ----------
+// ---------- v14: Musik und Video (fester Player, Warteschlange, Suche, Bearbeiten, Mehrfach-Upload) ----------
 
 const MEDIA_MAX_BYTES = 200 * 1024 * 1024;
-let mediaPlayerKind = null;   // 'music' | 'video'
-let mediaCurrent = null;      // currently loaded item
+const MEDIA_URL_TTL = 50 * 60 * 1000;          // Links laufen nach 60 Min. ab, wir erneuern nach 50
+const MEDIA_AUDIO_EXT = ['mp3', 'm4a', 'aac', 'wav', 'ogg', 'oga', 'flac', 'webm'];
+const MEDIA_VIDEO_EXT = ['mp4', 'm4v', 'webm', 'mov'];
 
-// Signierte Links laufen nach 1 Stunde ab; die Datei bleibt privat.
-async function mediaUrl(path) {
-  const { data, error } = await sb.storage.from('media').createSignedUrl(path, 3600);
+let mediaKind = null;          // 'music' | 'video': welche Bibliothek gerade offen ist
+let mediaLibrary = [];         // alle Einträge der offenen Bibliothek (neueste zuerst)
+let mediaQueue = [];           // Warteschlange in Abspielreihenfolge
+let mediaPos = -1;             // Position in der Warteschlange
+let mediaRepeat = 'off';       // 'off' | 'all' | 'one'
+let mediaShuffle = false;
+let mediaSearch = '';
+let mediaSort = 'new';         // 'new' | 'old' | 'az'
+const mediaUrlCache = new Map();
+
+const fmtSec = s => (Number.isFinite(s) && s >= 0)
+  ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '–:––';
+
+function shuffleArray(list) {
+  const a = list.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+// Akzeptiert eine Datei, wenn der Typ passt oder die Endung bekannt ist (manche Systeme liefern keinen Typ).
+function mediaExtOk(file, kind) {
+  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  const typeOk = file.type ? file.type.startsWith(kind === 'music' ? 'audio/' : 'video/') : false;
+  const list = kind === 'music' ? MEDIA_AUDIO_EXT : MEDIA_VIDEO_EXT;
+  return typeOk || list.includes(ext);
+}
+
+// Signierter Link, zwischengespeichert, damit lange Wiedergabe nicht abbricht.
+async function mediaUrl(item) {
+  const c = mediaUrlCache.get(item.id);
+  if (c && Date.now() - c.t < MEDIA_URL_TTL) return c.url;
+  const { data, error } = await sb.storage.from('media').createSignedUrl(item.file_path, 3600);
   if (error) throw new Error(error.message);
+  mediaUrlCache.set(item.id, { url: data.signedUrl, t: Date.now() });
   return data.signedUrl;
 }
+
+async function loadMediaLibrary(kind) {
+  const { data, error } = await sb.from('media_items').select('*')
+    .eq('owner_id', me.id).eq('kind', kind).order('created_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  mediaLibrary = data || [];
+}
+
+// Sichtbare Einträge: Suche und Sortierung angewendet
+function visibleMedia() {
+  const q = mediaSearch.trim().toLowerCase();
+  let list = mediaLibrary.filter(m =>
+    !q || m.title.toLowerCase().includes(q) || (m.artist || '').toLowerCase().includes(q));
+  if (mediaSort === 'old') list = list.slice().reverse();
+  else if (mediaSort === 'az') list = list.slice().sort((a, b) => a.title.localeCompare(b.title, 'de'));
+  return list;
+}
+
+// ----- Seiten -----
 
 async function openMusic() {
   if (!(await guardFeature('music'))) return;
   showAppPageShell();
   document.getElementById('app-page-title').textContent = 'Musik';
-  renderMediaPage('music');
+  await renderMediaPage('music');
 }
 
 async function openVideo() {
   if (!(await guardFeature('video'))) return;
   showAppPageShell();
   document.getElementById('app-page-title').textContent = 'Video';
-  renderMediaPage('video');
+  await renderMediaPage('video');
 }
 
 async function renderMediaPage(kind) {
-  const body = document.getElementById('app-page-body');
+  mediaKind = kind;
   const isMusic = kind === 'music';
-  body.innerHTML = `
-    <div class="feature-wrap">
-      <p class="feature-hint">${isMusic ? 'Lade deine eigenen Musikdateien hoch (MP3, M4A, WAV, OGG). Nur du siehst sie.' : 'Lade deine eigenen Videos hoch (MP4, WebM, MOV). Nur du siehst sie.'}</p>
-      <div class="feature-form">
-        <label class="feature-btn media-upload-btn">
-          ${isMusic ? '🎵 Musik hochladen' : '🎬 Video hochladen'}
-          <input id="media-file" type="file" class="hidden" accept="${isMusic ? 'audio/*' : 'video/*'}">
+  document.getElementById('app-page-body').innerHTML = `
+    <div class="feature-wrap media-wrap">
+      <p class="feature-hint">${isMusic
+        ? 'Deine Musik, nur du siehst sie. Die Wiedergabe läuft weiter, wenn du den Bereich verlässt.'
+        : 'Deine Videos, nur du siehst sie.'}</p>
+      <div class="media-toolbar">
+        <label class="feature-btn media-upload-btn">＋ ${isMusic ? 'Musik' : 'Video'} hochladen
+          <input id="media-file" type="file" class="hidden" multiple accept="${isMusic ? 'audio/*' : 'video/*'}">
         </label>
-        <div id="media-status" class="feature-hint"></div>
+        ${isMusic ? '<button class="feature-btn ghost" id="media-play-all">▶ Alle abspielen (Zufall)</button>' : ''}
       </div>
-      <div id="media-player-box"></div>
-      <div id="media-list"></div>
+      <div class="media-controls">
+        <input id="media-search" type="search" placeholder="${isMusic ? 'Suche nach Titel oder Interpret…' : 'Suche nach Titel…'}">
+        <select id="media-sort" class="feed-select">
+          <option value="new">Neueste zuerst</option>
+          <option value="old">Älteste zuerst</option>
+          <option value="az">A–Z</option>
+        </select>
+      </div>
+      <div id="media-status" class="feature-hint media-status"></div>
+      <div id="media-list"><p class="feature-hint">Lädt…</p></div>
     </div>`;
-  document.getElementById('media-file').addEventListener('change', e => uploadMedia(e, kind));
-  await loadMediaList(kind);
+
+  document.getElementById('media-search').value = mediaSearch;
+  document.getElementById('media-sort').value = mediaSort;
+  document.getElementById('media-file').addEventListener('change', e => uploadMediaFiles(e.target.files, kind, e.target));
+  document.getElementById('media-search').addEventListener('input', e => { mediaSearch = e.target.value; renderMediaList(); });
+  document.getElementById('media-sort').addEventListener('change', e => { mediaSort = e.target.value; renderMediaList(); });
+  const playAll = document.getElementById('media-play-all');
+  if (playAll) playAll.addEventListener('click', () => startQueue(visibleMedia(), 0, true));
+
+  try {
+    await loadMediaLibrary(kind);
+    renderMediaList();
+  } catch (e) {
+    document.getElementById('media-list').innerHTML = `<p class="feature-hint">Fehler: ${escapeHtml(e.message)}</p>`;
+  }
 }
 
-async function loadMediaList(kind) {
-  const list = document.getElementById('media-list');
-  if (!list) return;
-  const { data, error } = await sb.from('media_items').select('*')
-    .eq('owner_id', me.id).eq('kind', kind).order('created_at', { ascending: false });
-  if (error) { list.innerHTML = `<p class="feature-hint">Fehler: ${escapeHtml(error.message)}</p>`; return; }
-  if (!data || data.length === 0) { list.innerHTML = '<p class="feature-hint">Noch nichts hochgeladen.</p>'; return; }
-  list.innerHTML = '';
-  data.forEach(item => {
+function renderMediaList() {
+  const box = document.getElementById('media-list');
+  if (!box) return;
+  if (mediaLibrary.length === 0) { box.innerHTML = '<p class="feature-hint">Noch nichts hochgeladen.</p>'; return; }
+  const list = visibleMedia();
+  if (list.length === 0) { box.innerHTML = '<p class="feature-hint">Keine Treffer.</p>'; return; }
+
+  const current = mediaQueue[mediaPos];
+  box.innerHTML = '';
+  list.forEach((item, i) => {
     const row = document.createElement('div');
-    row.className = 'soc-row';
+    row.className = 'media-row' + (current && current.id === item.id ? ' now' : '');
     row.innerHTML = `
-      <span class="media-title">${kind === 'music' ? '🎵' : '🎬'} ${escapeHtml(item.title)}${item.artist ? ` <i class="feature-hint">· ${escapeHtml(item.artist)}</i>` : ''}</span>
-      <button class="feature-btn small" data-play="${item.id}">▶ Abspielen</button>
-      <button class="feature-btn small ghost" data-del="${item.id}" aria-label="Löschen">🗑</button>`;
-    row.querySelector('[data-play]').addEventListener('click', () => playMedia(item, kind));
-    row.querySelector('[data-del]').addEventListener('click', () => deleteMedia(item));
-    list.appendChild(row);
+      <div class="media-ico">${mediaKind === 'music' ? '🎵' : '🎬'}</div>
+      <div class="media-info">
+        <div class="media-title">${escapeHtml(item.title)}</div>
+        <div class="media-sub">${item.artist ? escapeHtml(item.artist) + ' · ' : ''}${fmtSec(item.duration_sec)}</div>
+      </div>
+      <button class="media-act" data-act="play" aria-label="Abspielen">▶</button>
+      <button class="media-act" data-act="edit" aria-label="Bearbeiten">✎</button>
+      <button class="media-act" data-act="del" aria-label="Löschen">🗑</button>`;
+    row.querySelector('[data-act="play"]').addEventListener('click', () => startQueue(list, i, false));
+    row.querySelector('[data-act="edit"]').addEventListener('click', () => editMedia(item));
+    row.querySelector('[data-act="del"]').addEventListener('click', () => deleteMedia(item));
+    box.appendChild(row);
   });
 }
 
-async function uploadMedia(e, kind) {
-  const file = e.target.files && e.target.files[0];
-  e.target.value = '';
-  if (!file) return;
-  const status = document.getElementById('media-status');
-  if (file.size > MEDIA_MAX_BYTES) { alert('Die Datei ist zu groß (max. 200 MB).'); return; }
-  status.textContent = 'Lade hoch…';
+// ----- Warteschlange und Wiedergabe -----
 
-  const safeName = file.name.replace(/[^\w.\-]+/g, '_');
-  const path = `${me.id}/${Date.now()}_${safeName}`;
-  const { error: upErr } = await sb.storage.from('media').upload(path, file, { contentType: file.type || undefined });
-  if (upErr) { status.textContent = ''; alert(friendlyErr('Upload fehlgeschlagen: ' + upErr.message)); return; }
-
-  const title = file.name.replace(/\.[^.]+$/, '').slice(0, 120) || 'Ohne Titel';
-  const { error: dbErr } = await sb.from('media_items').insert({
-    owner_id: me.id, kind, title, file_path: path, mime_type: file.type || null,
-  });
-  if (dbErr) { await sb.storage.from('media').remove([path]); status.textContent = ''; alert(friendlyErr('Speichern fehlgeschlagen: ' + dbErr.message)); return; }
-  status.textContent = 'Hochgeladen.';
-  loadMediaList(kind);
+function startQueue(list, index, shuffleAll) {
+  if (!list || list.length === 0) return;
+  const start = list[index] || list[0];
+  mediaQueue = (shuffleAll || mediaShuffle)
+    ? [start, ...shuffleArray(list.filter(x => x.id !== start.id))]
+    : list.slice();
+  mediaPos = mediaQueue.indexOf(start);
+  if (shuffleAll) mediaShuffle = true;
+  syncModeButtons();
+  playPos(mediaPos);
 }
 
-async function playMedia(item, kind) {
-  mediaCurrent = item;
-  mediaPlayerKind = kind;
-  const box = document.getElementById('media-player-box');
+async function playPos(pos) {
+  if (pos < 0 || pos >= mediaQueue.length) {
+    if (mediaRepeat === 'all' && mediaQueue.length) pos = (pos + mediaQueue.length) % mediaQueue.length;
+    else { stopPlayback(); return; }
+  }
+  const item = mediaQueue[pos];
   let url;
-  try { url = await mediaUrl(item.file_path); } catch (err) { alert('Kann nicht abspielen: ' + err.message); return; }
-  const tag = kind === 'music' ? 'audio' : 'video';
-  box.innerHTML = `<div class="media-player"><div class="media-now">${escapeHtml(item.title)}</div>
-    <${tag} controls autoplay playsinline src="${escapeHtml(url)}" class="media-el"></${tag}></div>`;
+  try { url = await mediaUrl(item); } catch (e) { alert('Kann nicht abspielen: ' + e.message); return; }
+  mediaPos = pos;
+  if (item.kind === 'music') playMusicItem(item, url);
+  else playVideoItem(item, url);
+  renderMediaList();
+}
+
+function playMusicItem(item, url) {
+  const a = document.getElementById('player-audio');
+  a.src = url;
+  a.play().catch(() => {});
+  showPlayerBar(item);
+  setMediaSession(item);
+}
+
+function playVideoItem(item, url) {
+  const v = document.getElementById('player-video');
+  v.src = url;
+  v.play().catch(() => {});
+  document.getElementById('vo-title').textContent = item.title;
+  document.getElementById('video-overlay').classList.remove('hidden');
+  setMediaSession(item);
+}
+
+function stopPlayback() {
+  const a = document.getElementById('player-audio');
+  const v = document.getElementById('player-video');
+  a.pause(); a.removeAttribute('src'); a.load();
+  v.pause(); v.removeAttribute('src'); v.load();
+  document.getElementById('video-overlay').classList.add('hidden');
+  document.getElementById('player-bar').classList.add('hidden');
+  document.body.classList.remove('has-player');
+}
+
+function showPlayerBar(item) {
+  document.getElementById('pb-title').textContent = item.title;
+  document.getElementById('pb-sub').textContent = item.artist || 'Musik';
+  document.getElementById('player-bar').classList.remove('hidden');
+  document.body.classList.add('has-player');
+}
+
+function onMediaEnded() {
+  const cur = mediaQueue[mediaPos];
+  const el = cur && cur.kind === 'video' ? document.getElementById('player-video') : document.getElementById('player-audio');
+  if (mediaRepeat === 'one') { el.currentTime = 0; el.play().catch(() => {}); return; }
+  playPos(mediaPos + 1);
+}
+
+// Dauer einmal ermitteln und speichern, damit die Liste sie zeigt.
+function onMediaMetadata(el, item) {
+  if (!item || item.duration_sec || !Number.isFinite(el.duration)) return;
+  item.duration_sec = Math.round(el.duration);
+  sb.from('media_items').update({ duration_sec: item.duration_sec }).eq('id', item.id).then(() => renderMediaList());
+}
+
+// Zufall: die noch kommenden Titel neu mischen bzw. wieder in Bibliotheks-Reihenfolge bringen.
+function reorderUpcoming() {
+  if (mediaPos < 0) return;
+  const head = mediaQueue.slice(0, mediaPos + 1);
+  let upcoming = mediaQueue.slice(mediaPos + 1);
+  upcoming = mediaShuffle
+    ? shuffleArray(upcoming)
+    : upcoming.slice().sort((a, b) => mediaLibrary.indexOf(a) - mediaLibrary.indexOf(b));
+  mediaQueue = [...head, ...upcoming];
+}
+
+function cycleRepeat() {
+  mediaRepeat = mediaRepeat === 'off' ? 'all' : mediaRepeat === 'all' ? 'one' : 'off';
+  syncModeButtons();
+}
+
+function toggleShuffle() {
+  mediaShuffle = !mediaShuffle;
+  reorderUpcoming();
+  syncModeButtons();
+}
+
+function syncModeButtons() {
+  const rep = document.getElementById('pb-repeat');
+  const shf = document.getElementById('pb-shuffle');
+  if (rep) {
+    rep.textContent = mediaRepeat === 'one' ? '🔂' : '🔁';
+    rep.classList.toggle('on', mediaRepeat !== 'off');
+    rep.title = { off: 'Wiederholen: aus', all: 'Wiederholen: alle', one: 'Wiederholen: einer' }[mediaRepeat];
+  }
+  if (shf) shf.classList.toggle('on', mediaShuffle);
+}
+
+function syncPlayButton() {
+  const a = document.getElementById('player-audio');
+  document.getElementById('pb-play').textContent = a.paused ? '▶' : '⏸';
+}
+
+function updateSeek() {
+  const a = document.getElementById('player-audio');
+  const seek = document.getElementById('pb-seek');
+  if (a.duration > 0) seek.value = Math.round((a.currentTime / a.duration) * 1000);
+  document.getElementById('pb-sub').textContent = `${fmtSec(a.currentTime)} / ${fmtSec(a.duration)}`;
+}
+
+function setMediaSession(item) {
+  if (!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') return;
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: item.title, artist: item.artist || 'Threadora' });
+    const a = document.getElementById('player-audio');
+    const handlers = {
+      play: () => a.play(),
+      pause: () => a.pause(),
+      nexttrack: () => playPos(mediaPos + 1),
+      previoustrack: () => playPos(mediaPos - 1),
+    };
+    Object.entries(handlers).forEach(([k, fn]) => { try { navigator.mediaSession.setActionHandler(k, fn); } catch {} });
+  } catch {}
+}
+
+// ----- Bearbeiten, Löschen, Hochladen -----
+
+async function editMedia(item) {
+  const title = prompt('Titel:', item.title);
+  if (title === null) return;
+  const artist = prompt('Interpret (optional):', item.artist || '');
+  if (artist === null) return;
+  const t = title.trim().slice(0, 120);
+  if (!t) { alert('Der Titel darf nicht leer sein.'); return; }
+  const ar = artist.trim().slice(0, 120) || null;
+  const { error } = await sb.from('media_items').update({ title: t, artist: ar }).eq('id', item.id);
+  if (error) { alert(error.message); return; }
+  item.title = t; item.artist = ar;
+  if (mediaQueue[mediaPos] && mediaQueue[mediaPos].id === item.id) showPlayerBar(item);
+  renderMediaList();
 }
 
 async function deleteMedia(item) {
   if (!confirm(`„${item.title}“ endgültig löschen?`)) return;
-  await sb.storage.from('media').remove([item.file_path]);
+  const { error: rmErr } = await sb.storage.from('media').remove([item.file_path]);
+  if (rmErr) { alert('Löschen fehlgeschlagen: ' + rmErr.message); return; }
   const { error } = await sb.from('media_items').delete().eq('id', item.id);
   if (error) { alert('Löschen fehlgeschlagen: ' + error.message); return; }
-  document.getElementById('media-player-box').innerHTML = '';
-  loadMediaList(item.kind);
+
+  mediaUrlCache.delete(item.id);
+  mediaLibrary = mediaLibrary.filter(x => x.id !== item.id);
+  const cur = mediaQueue[mediaPos];
+  if (cur && cur.id === item.id) {
+    stopPlayback();
+    mediaQueue = mediaQueue.filter(x => x.id !== item.id);
+    mediaPos = -1;
+  } else {
+    mediaQueue = mediaQueue.filter(x => x.id !== item.id);
+    mediaPos = cur ? mediaQueue.indexOf(cur) : -1;
+  }
+  renderMediaList();
 }
+
+// Mehrere Dateien nacheinander hochladen, Fehler je Datei sammeln statt abzubrechen.
+async function uploadMediaFiles(fileList, kind, inputEl) {
+  const files = Array.from(fileList || []);
+  inputEl.value = '';
+  if (files.length === 0) return;
+  const status = document.getElementById('media-status');
+  const failed = [];
+
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    status.textContent = `Lade hoch ${i + 1} von ${files.length}: ${file.name}`;
+    if (!mediaExtOk(file, kind)) { failed.push(`${file.name} (Dateityp passt nicht)`); continue; }
+    if (file.size > MEDIA_MAX_BYTES) { failed.push(`${file.name} (zu groß, max. 200 MB)`); continue; }
+
+    const safe = file.name.replace(/[^\w.\-]+/g, '_');
+    const path = `${me.id}/${Date.now()}_${Math.random().toString(36).slice(2, 6)}_${safe}`;
+    const { error: upErr } = await sb.storage.from('media').upload(path, file, { contentType: file.type || undefined });
+    if (upErr) { failed.push(`${file.name} (${friendlyErr(upErr.message)})`); continue; }
+
+    const title = file.name.replace(/\.[^.]+$/, '').slice(0, 120) || 'Ohne Titel';
+    const { error: dbErr } = await sb.from('media_items').insert({
+      owner_id: me.id, kind, title, file_path: path, mime_type: file.type || null,
+    });
+    if (dbErr) {
+      sb.storage.from('media').remove([path]).then(() => {});
+      failed.push(`${file.name} (${friendlyErr(dbErr.message)})`);
+    }
+  }
+
+  status.textContent = failed.length
+    ? `${files.length - failed.length} von ${files.length} hochgeladen. Nicht geklappt:\n${failed.join('\n')}`
+    : `${files.length} ${files.length === 1 ? 'Datei' : 'Dateien'} hochgeladen.`;
+  try { await loadMediaLibrary(kind); renderMediaList(); } catch (e) { status.textContent += ' ' + e.message; }
+}
+
+// ----- Player-Bedienung verdrahten (läuft einmal beim Laden) -----
+
+(function wireMediaPlayer() {
+  const a = document.getElementById('player-audio');
+  const v = document.getElementById('player-video');
+
+  a.addEventListener('ended', onMediaEnded);
+  a.addEventListener('loadedmetadata', () => onMediaMetadata(a, mediaQueue[mediaPos]));
+  a.addEventListener('timeupdate', updateSeek);
+  a.addEventListener('play', syncPlayButton);
+  a.addEventListener('pause', syncPlayButton);
+
+  v.addEventListener('ended', onMediaEnded);
+  v.addEventListener('loadedmetadata', () => onMediaMetadata(v, mediaQueue[mediaPos]));
+
+  document.getElementById('pb-play').addEventListener('click', () => { a.paused ? a.play().catch(() => {}) : a.pause(); });
+  document.getElementById('pb-next').addEventListener('click', () => playPos(mediaPos + 1));
+  document.getElementById('pb-prev').addEventListener('click', () => {
+    if (a.currentTime > 3) a.currentTime = 0; else playPos(mediaPos - 1);
+  });
+  document.getElementById('pb-shuffle').addEventListener('click', toggleShuffle);
+  document.getElementById('pb-repeat').addEventListener('click', cycleRepeat);
+  document.getElementById('pb-close').addEventListener('click', stopPlayback);
+  document.getElementById('pb-seek').addEventListener('input', e => {
+    if (a.duration > 0) a.currentTime = (Number(e.target.value) / 1000) * a.duration;
+  });
+
+  document.getElementById('vo-close').addEventListener('click', stopPlayback);
+  document.getElementById('vo-prev').addEventListener('click', () => playPos(mediaPos - 1));
+  document.getElementById('vo-next').addEventListener('click', () => playPos(mediaPos + 1));
+})();
 
 
 // ---------- v12: Social-Feed (Facebook-Stil) ----------

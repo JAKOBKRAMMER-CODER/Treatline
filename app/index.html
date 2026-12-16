@@ -258,6 +258,32 @@
   <div id="app-page-body"></div>
 </div>
 
+<!-- Fester Musik-Player unten (läuft beim Wechseln der Seite weiter) -->
+<div id="player-bar" class="hidden">
+  <div class="pb-top">
+    <div class="pb-info"><div id="pb-title"></div><div id="pb-sub"></div></div>
+    <div class="pb-controls">
+      <button id="pb-prev" aria-label="Zurück">⏮</button>
+      <button id="pb-play" aria-label="Abspielen/Pause">▶</button>
+      <button id="pb-next" aria-label="Weiter">⏭</button>
+    </div>
+    <button id="pb-shuffle" class="pb-mode" aria-label="Zufallsreihenfolge" title="Zufall">🔀</button>
+    <button id="pb-repeat" class="pb-mode" aria-label="Wiederholen" title="Wiederholen">🔁</button>
+    <button id="pb-close" class="pb-mode" aria-label="Player schließen" title="Schließen">✕</button>
+  </div>
+  <input id="pb-seek" type="range" min="0" max="1000" value="0" aria-label="Position">
+</div>
+<audio id="player-audio" preload="metadata"></audio>
+
+<!-- Video-Fenster -->
+<div id="video-overlay" class="hidden">
+  <div class="vo-card">
+    <div class="vo-head"><div id="vo-title"></div><button id="vo-close" aria-label="Schließen">✕</button></div>
+    <video id="player-video" controls playsinline></video>
+    <div class="vo-nav"><button id="vo-prev">⏮ Zurück</button><button id="vo-next">Weiter ⏭</button></div>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="../config.js"></script>
 <script src="app.js"></script>

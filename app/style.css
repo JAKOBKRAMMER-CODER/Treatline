@@ -846,3 +846,76 @@ html[data-theme="dark"]{ --grad-a:#5b8cff; --grad-b:#8f6cff; --grad-c:#2fd3b3; }
   background:linear-gradient(135deg, var(--grad-a), var(--grad-c)); -webkit-background-clip:text;
   background-clip:text; color:transparent; text-align:center; padding:4px 8px;
 }
+
+/* ========== v14: Musik und Video (Player, Liste) ========== */
+
+/* Platz für den unteren Player, damit er nichts verdeckt */
+body.has-player #app{ height:calc(100dvh - 76px); }
+body.has-player #app-page, body.has-player #home-screen{ bottom:76px; }
+
+#player-bar{
+  position:fixed; left:0; right:0; bottom:0; z-index:100; background:var(--panel);
+  border-top:1px solid var(--line); box-shadow:0 -8px 24px rgba(0,0,0,.08);
+  padding:8px 14px calc(8px + env(safe-area-inset-bottom, 0px));
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; color:var(--ink);
+}
+#player-bar.hidden{ display:none; }
+.pb-top{ display:flex; align-items:center; gap:10px; max-width:960px; margin:0 auto; }
+.pb-info{ flex:1; min-width:0; }
+#pb-title{ font-size:14px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#pb-sub{ font-size:12px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pb-controls{ display:flex; align-items:center; gap:4px; }
+#pb-prev, #pb-next, #pb-play{
+  border:none; background:none; color:var(--ink); cursor:pointer; font-size:18px;
+  width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+}
+#pb-play{ background:linear-gradient(135deg, var(--grad-a), var(--grad-b)); color:#fff; }
+#pb-prev:hover, #pb-next:hover{ background:var(--paper); }
+.pb-mode{ border:none; background:none; cursor:pointer; font-size:15px; width:32px; height:32px; border-radius:8px; opacity:.5; }
+.pb-mode.on{ opacity:1; background:var(--accent-soft); }
+.pb-mode:hover{ background:var(--paper); }
+#pb-seek{ width:100%; max-width:960px; display:block; margin:6px auto 0; accent-color:var(--accent); }
+
+#video-overlay{
+  position:fixed; inset:0; z-index:160; background:rgba(8,10,11,.9);
+  display:flex; align-items:center; justify-content:center; padding:16px;
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+}
+#video-overlay.hidden{ display:none; }
+.vo-card{ width:100%; max-width:860px; color:#fff; display:flex; flex-direction:column; gap:10px; }
+.vo-head{ display:flex; align-items:center; justify-content:space-between; gap:12px; font-weight:600; }
+#vo-close{ border:none; background:rgba(255,255,255,.15); color:#fff; width:36px; height:36px; border-radius:50%; cursor:pointer; font-size:16px; }
+#player-video{ width:100%; max-height:70vh; border-radius:12px; background:#000; }
+.vo-nav{ display:flex; justify-content:space-between; gap:10px; }
+.vo-nav button{ border:1px solid rgba(255,255,255,.25); background:none; color:#fff; padding:9px 14px; border-radius:10px; cursor:pointer; font-family:inherit; }
+
+.media-toolbar{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+.media-controls{ display:flex; gap:8px; flex-wrap:wrap; }
+.media-controls input[type=search]{ flex:1; min-width:160px; padding:10px 13px; border:1px solid var(--line); border-radius:10px; background:var(--paper); color:var(--ink); font-size:16px; font-family:inherit; }
+.media-controls input[type=search]:focus{ outline:2px solid var(--accent); outline-offset:1px; }
+.media-status{ white-space:pre-line; min-height:0; }
+.media-status:empty{ display:none; }
+
+.media-row{ display:flex; align-items:center; gap:10px; padding:10px 12px; border:1px solid var(--line); border-radius:14px; background:var(--panel); }
+.media-row.now{ border-color:var(--accent); background:linear-gradient(90deg, rgba(79,124,255,.10), rgba(34,195,166,.08)); }
+.media-ico{ font-size:20px; width:36px; height:36px; display:flex; align-items:center; justify-content:center; border-radius:10px; background:var(--paper); flex-shrink:0; }
+.media-info{ flex:1; min-width:0; }
+.media-title{ font-size:14.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.media-sub{ font-size:12px; color:var(--muted); margin-top:2px; }
+.media-act{ border:none; background:var(--paper); cursor:pointer; width:34px; height:34px; border-radius:9px; font-size:14px; flex-shrink:0; }
+.media-act:hover{ background:var(--line); }
+.media-act[data-act="del"]:hover{ color:var(--danger); }
+
+@media (max-width:640px){
+  #pb-shuffle, #pb-repeat{ display:none; }
+}
+
+/* ========== Fix: App-Seiten (Social, Musik, Video, Kalender) lassen sich scrollen ========== */
+#app-page{ overflow:hidden; }
+#app-page-body{
+  flex:1; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch;
+  display:block; padding:16px 14px calc(24px + env(safe-area-inset-bottom, 0px));
+  overscroll-behavior:contain;
+}
+.app-page-card{ margin:40px auto; }
+.feature-wrap, .feed-wrap{ margin-left:auto; margin-right:auto; }
