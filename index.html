@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="description" content="Threadora – Chats, Gruppen, Anrufe, Musik, Video, Social und ein Adventskalender. Alles in einer App.">
+<title>Threadora</title>
+<style>
+  :root{
+    --ink:#1b1d1f; --paper:#f6f4ef; --panel:#fffdf9; --line:#e2ddd1; --muted:#6f6d66;
+    --g1:#4f7cff; --g2:#7c5cff; --g3:#22c3a6; --pink:#ff5e8a; --amber:#ffb84d;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; min-height:100%; }
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;
+    color:var(--ink); background:var(--paper);
+    background-image:
+      radial-gradient(900px 520px at 8% -8%, rgba(79,124,255,.20), transparent 60%),
+      radial-gradient(800px 520px at 108% 8%, rgba(255,94,138,.16), transparent 60%),
+      radial-gradient(760px 520px at 50% 118%, rgba(34,195,166,.18), transparent 60%);
+    background-attachment:fixed;
+  }
+  .wrap{ max-width:960px; margin:0 auto; padding:0 22px; }
+
+  header{ display:flex; align-items:center; justify-content:space-between; padding:22px 0; }
+  .brand{
+    font-size:22px; font-weight:800; letter-spacing:.01em;
+    background:linear-gradient(135deg, var(--g1), var(--g3)); -webkit-background-clip:text; background-clip:text; color:transparent;
+  }
+  .nav-link{ color:var(--ink); text-decoration:none; font-weight:600; font-size:15px; padding:9px 16px; border-radius:999px; border:1px solid var(--line); background:var(--panel); }
+  .nav-link:hover{ border-color:var(--g1); }
+
+  .hero{ text-align:center; padding:56px 0 40px; }
+  .hero h1{
+    font-size:clamp(38px, 7vw, 64px); line-height:1.08; margin:0 0 16px; font-weight:800; letter-spacing:-.01em;
+  }
+  .hero h1 span{
+    background:linear-gradient(135deg, var(--g1), var(--g2), var(--pink)); -webkit-background-clip:text; background-clip:text; color:transparent;
+  }
+  .hero p{ font-size:clamp(16px, 2.2vw, 19px); color:var(--muted); max-width:620px; margin:0 auto 28px; line-height:1.55; }
+  .cta{ display:inline-flex; align-items:center; gap:8px; text-decoration:none; font-weight:700; font-size:17px;
+    color:#fff; padding:15px 30px; border-radius:999px; background:linear-gradient(135deg, var(--g1), var(--g2));
+    box-shadow:0 12px 28px rgba(79,124,255,.28); transition:transform .12s ease; }
+  .cta:hover{ transform:translateY(-2px); }
+  .cta-note{ display:block; margin-top:12px; font-size:13px; color:var(--muted); }
+
+  .features{ display:grid; grid-template-columns:repeat(3, 1fr); gap:14px; padding:24px 0 48px; }
+  .feature{
+    background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:22px 20px;
+    box-shadow:0 4px 14px rgba(0,0,0,.04);
+  }
+  .feature .ico{
+    width:48px; height:48px; border-radius:14px; display:flex; align-items:center; justify-content:center;
+    font-size:24px; margin-bottom:12px; color:#fff;
+  }
+  .feature:nth-child(3n+1) .ico{ background:linear-gradient(135deg, var(--g1), var(--g2)); }
+  .feature:nth-child(3n+2) .ico{ background:linear-gradient(135deg, var(--g3), #1f9d86); }
+  .feature:nth-child(3n) .ico{ background:linear-gradient(135deg, var(--pink), var(--amber)); }
+  .feature h3{ margin:0 0 6px; font-size:17px; }
+  .feature p{ margin:0; font-size:14.5px; color:var(--muted); line-height:1.5; }
+
+  .bottom{ text-align:center; padding:8px 0 36px; }
+  .bottom h2{ font-size:26px; margin:0 0 10px; }
+  .bottom p{ color:var(--muted); margin:0 0 22px; }
+
+  footer{ border-top:1px solid var(--line); padding:22px 0 30px; text-align:center; color:var(--muted); font-size:13px; }
+  footer strong{ color:var(--ink); }
+
+  @media (max-width:760px){
+    .features{ grid-template-columns:1fr 1fr; }
+    .hero{ padding-top:36px; }
+  }
+  @media (max-width:480px){
+    .features{ grid-template-columns:1fr; }
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">Threadora</div>
+      <a class="nav-link" href="app/">Anmelden</a>
+    </header>
+
+    <section class="hero">
+      <h1>Alle Gespräche.<br><span>Eine App.</span></h1>
+      <p>Threadora verbindet Chats, Gruppen, Anrufe, Musik, Videos und Social in einer Oberfläche. Dazu gibt es einen Adventskalender mit Überraschungen.</p>
+      <a class="cta" href="app/">Threadora öffnen →</a>
+      <span class="cta-note">Kostenlos · Konto in wenigen Sekunden</span>
+    </section>
+
+    <section class="features">
+      <div class="feature">
+        <div class="ico">💬</div>
+        <h3>Chats & Gruppen</h3>
+        <p>Schreib einzeln oder in Gruppen, mit Bildern, Sprachnachrichten, Reaktionen und Lesebestätigungen.</p>
+      </div>
+      <div class="feature">
+        <div class="ico">📞</div>
+        <h3>Anrufe & Video</h3>
+        <p>Sprach- und Videoanrufe direkt aus dem Chat, ohne Umweg über andere Apps.</p>
+      </div>
+      <div class="feature">
+        <div class="ico">👥</div>
+        <h3>Social</h3>
+        <p>Beiträge mit Bildern, Likes und Kommentaren, für deine Freunde oder öffentlich.</p>
+      </div>
+      <div class="feature">
+        <div class="ico">🎵</div>
+        <h3>Musik & Video</h3>
+        <p>Lade eigene Lieder und Videos hoch und spiel sie in der App ab.</p>
+      </div>
+      <div class="feature">
+        <div class="ico">🎄</div>
+        <h3>Adventskalender</h3>
+        <p>Jeden Tag im Dezember ein neues Türchen. Einige Türchen schalten neue Funktionen frei.</p>
+      </div>
+      <div class="feature">
+        <div class="ico">🔐</div>
+        <h3>Authenticator</h3>
+        <p>Zwei-Faktor-Codes für deine Konten, direkt im Browser berechnet.</p>
+      </div>
+    </section>
+
+    <section class="bottom">
+      <h2>Bereit loszulegen?</h2>
+      <p>Melde dich an oder erstelle ein neues Konto.</p>
+      <a class="cta" href="app/">Zur App →</a>
+    </section>
+
+    <footer>
+      <div><strong>Threadora</strong> · powered by the Impuls Wechsler GmbH</div>
+    </footer>
+  </div>
+</body>
+</html>
